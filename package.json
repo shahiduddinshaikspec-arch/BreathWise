@@ -2,6 +2,7 @@
   "name": "breathewise-promptwars",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "BreatheWise - PromptWars Challenge 06: Urban Air Quality Assistant (split backend & frontend workspaces)",
   "workspaces": [
     "backend",
