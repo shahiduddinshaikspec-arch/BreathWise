@@ -1,7 +1,6 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { AirQualityBundle, CityLocation } from './types/air.js';
 import {
   fetchOpenMeteoForecast,
@@ -15,8 +14,8 @@ import {
 } from './adapters/aiAdapter.js';
 import { createRateLimiter } from './utils/rateLimiter.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const currentDir =
+  typeof __dirname !== 'undefined' ? __dirname : path.resolve(process.cwd(), 'src');
 
 /**
  * Loads key=value pairs from backend/.env into process.env without overriding
@@ -25,7 +24,7 @@ const __dirname = path.dirname(__filename);
 function loadLocalEnv(): void {
   if (process.env.NODE_ENV === 'test') return;
   try {
-    const envPath = path.resolve(__dirname, '../.env');
+    const envPath = path.resolve(currentDir, '../.env');
     if (!fs.existsSync(envPath)) return;
     const raw = fs.readFileSync(envPath, 'utf8');
     for (const line of raw.split(/\r?\n/)) {
@@ -356,7 +355,7 @@ app.use(
 );
 
 // Optional static frontend serving when frontend/dist exists
-const frontendDist = path.resolve(__dirname, '../../frontend/dist');
+const frontendDist = path.resolve(currentDir, '../../frontend/dist');
 if (fs.existsSync(frontendDist)) {
   app.use(
     '/assets',
