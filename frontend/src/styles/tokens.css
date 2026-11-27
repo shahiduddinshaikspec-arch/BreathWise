@@ -1,0 +1,47 @@
+:root {
+  /* Neo-Brutalist Ink & Paper Surfaces */
+  --bw-ink: #121318;
+  --bw-charcoal: #181920;
+  --bw-charcoal-panel: #15161c;
+  --bw-charcoal-surface: #252731;
+
+  --bw-paper: #fbf9f3;
+  --bw-white: #ffffff;
+  --bw-text-primary: #121318;
+  --bw-text-secondary: #373c49;
+  --bw-text-on-dark: #f9fafb;
+  --bw-text-muted-dark: #c4cad8;
+
+  /* Bold Neo-Brutalist Accents */
+  --bw-pink: #ff7daf;
+  --bw-pink-soft: #ffe4ef;
+  --bw-cyan: #5bc9fe;
+  --bw-cyan-soft: #dcf4ff;
+  --bw-blue: #4285f4;
+  --bw-lavender-soft: #ede6ff;
+  --bw-yellow: #ffd84d;
+  --bw-yellow-soft: #fff5c4;
+  --bw-mint-soft: #d9fbe5;
+
+  /* Gradient Accent */
+  --bw-grad-cta: linear-gradient(95deg, #ff7daf 0%, #5bc9fe 100%);
+
+  /* Borders & Hard Offset Shadows */
+  --bw-border: 2.5px solid #121318;
+  --bw-border-thin: 2px solid #121318;
+  --bw-shadow-hard: 5px 5px 0 #121318;
+  --bw-shadow-hard-sm: 3px 3px 0 #121318;
+  --bw-shadow-hard-light: 5px 5px 0 #5bc9fe;
+
+  /* Typography */
+  --bw-font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Radii */
+  --bw-radius-sm: 10px;
+  --bw-radius-md: 14px;
+  --bw-radius-lg: 18px;
+  --bw-radius-pill: 9999px;
+
+  /* Layout */
+  --bw-container-max: 1120px;
+}

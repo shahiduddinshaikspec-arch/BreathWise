@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 76 76" role="img" aria-labelledby="title desc">
+  <title id="title">BreatheWise app icon</title>
+  <desc id="desc">A sun above three flowing air lines inside a bold, layered badge.</desc>
+  <rect x="10" y="14" width="58" height="58" rx="17" fill="#fa78b4"/>
+  <rect x="7" y="11" width="58" height="58" rx="17" fill="#53c8f2"/>
+  <rect x="4" y="8" width="58" height="58" rx="17" fill="#fff8dc" stroke="#17191f" stroke-width="4"/>
+  <circle cx="44" cy="25" r="7" fill="#ffd53d" stroke="#17191f" stroke-width="2.5"/>
+  <path d="M13 34c6-6 13-6 19-2 6 4 12 3 20-4" fill="none" stroke="#17191f" stroke-width="4" stroke-linecap="round"/>
+  <path d="M14 44c6-6 13-6 19-2 6 4 12 3 18-2" fill="none" stroke="#39bce9" stroke-width="4" stroke-linecap="round"/>
+  <path d="M19 53c4-4 9-5 14-3" fill="none" stroke="#f176ae" stroke-width="4" stroke-linecap="round"/>
+</svg>
