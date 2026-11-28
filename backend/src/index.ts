@@ -13,6 +13,14 @@ import {
   type AiPlanRequestPayload,
 } from './adapters/aiAdapter.js';
 import { createRateLimiter } from './utils/rateLimiter.js';
+import { TtlCache } from './utils/ttlCache.js';
+import {
+  applyCorsHeaders,
+  applySecurityHeaders,
+  jsonErrorMiddleware,
+  parseValidCoordinates,
+  sanitizeTextParam,
+} from './utils/httpSecurity.js';
 
 const currentDir =
   typeof __dirname !== 'undefined' ? __dirname : path.resolve(process.cwd(), 'src');
@@ -49,60 +57,10 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '256kb' }));
+app.use(applySecurityHeaders);
 
-const CSP_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob:",
-  "connect-src 'self'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'self'",
-].join('; ');
-
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  res.setHeader('Content-Security-Policy', CSP_POLICY);
-  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  }
-  next();
-});
-
-function parseValidCoordinates(
-  latQuery: unknown,
-  lonQuery: unknown
-): { lat: number; lon: number } | null {
-  const lat = Number(latQuery);
-  const lon = Number(lonQuery);
-  if (
-    !Number.isFinite(lat) ||
-    !Number.isFinite(lon) ||
-    lat < -90 ||
-    lat > 90 ||
-    lon < -180 ||
-    lon > 180
-  ) {
-    return null;
-  }
-  return { lat, lon };
-}
-
-function sanitizeTextParam(value: unknown, maxLen = 80, fallback = ''): string {
-  if (typeof value !== 'string') return fallback;
-  const cleaned = value
-    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
-  return cleaned || fallback;
-}
+const airCache = new TtlCache<AirQualityBundle>(90_000, 40);
+const geoCache = new TtlCache<unknown>(90_000, 60);
 
 const apiRateLimiter = createRateLimiter({
   windowMs: 60_000,
@@ -116,49 +74,8 @@ const aiPlanRateLimiter = createRateLimiter({
   message: 'Too many AI personalization requests. Please wait a minute and try again.',
 });
 
-// Lightweight 90s in-memory cache to avoid hammering upstream CPCB/Open-Meteo on page refreshes
-const SERVER_CACHE_TTL_MS = 90_000;
-const airCache = new Map<string, { expiresAt: number; payload: AirQualityBundle }>();
-const geoCache = new Map<string, { expiresAt: number; payload: unknown }>();
-
-function getCachedValue<T>(map: Map<string, { expiresAt: number; payload: T }>, key: string): T | null {
-  if (process.env.NODE_ENV === 'test') return null;
-  const hit = map.get(key);
-  if (!hit) return null;
-  if (Date.now() > hit.expiresAt) {
-    map.delete(key);
-    return null;
-  }
-  return hit.payload;
-}
-
-function setCachedValue<T>(
-  map: Map<string, { expiresAt: number; payload: T }>,
-  key: string,
-  payload: T,
-  maxEntries = 40
-): void {
-  if (process.env.NODE_ENV === 'test') return;
-  if (map.size >= maxEntries) {
-    const oldestKey = map.keys().next().value;
-    if (oldestKey !== undefined) map.delete(oldestKey);
-  }
-  map.set(key, { expiresAt: Date.now() + SERVER_CACHE_TTL_MS, payload });
-}
-
-// Support standalone frontend deployments (CORS) + global API rate limiting
 app.use('/api/', apiRateLimiter);
-app.use((req, res, next) => {
-  const origin = process.env.CORS_ORIGIN?.trim() || '*';
-  res.setHeader('Access-Control-Allow-Origin', origin);
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') {
-    res.status(204).end();
-    return;
-  }
-  next();
-});
+app.use(applyCorsHeaders);
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -174,7 +91,7 @@ app.get('/api/geocode', async (req, res, next) => {
   try {
     const query = sanitizeTextParam(req.query.q, 80);
     const cacheKey = query.toLowerCase();
-    const cached = cacheKey ? getCachedValue(geoCache, cacheKey) : null;
+    const cached = cacheKey ? geoCache.get(cacheKey) : null;
     if (cached) {
       res.setHeader('Cache-Control', 'public, max-age=60');
       res.json(cached);
@@ -182,7 +99,7 @@ app.get('/api/geocode', async (req, res, next) => {
     }
     const outcome = await searchIndianCitiesWithStatus(query);
     if (cacheKey && !outcome.isFallback) {
-      setCachedValue(geoCache, cacheKey, outcome, 60);
+      geoCache.set(cacheKey, outcome);
     }
     res.setHeader('Cache-Control', 'public, max-age=60');
     res.json(outcome);
@@ -224,7 +141,7 @@ app.get('/api/air-quality', async (req, res, next) => {
         : undefined;
 
     const cacheKey = `${name.toLowerCase()}:${lat.toFixed(3)}:${lon.toFixed(3)}`;
-    const cachedBundle = getCachedValue(airCache, cacheKey);
+    const cachedBundle = airCache.get(cacheKey);
     if (cachedBundle) {
       res.setHeader('Cache-Control', 'public, max-age=60');
       res.json(cachedBundle);
@@ -255,16 +172,10 @@ app.get('/api/air-quality', async (req, res, next) => {
     }
 
     const limitations: string[] = [];
-    if (cpcb.available) {
-      limitations.push(cpcb.stationScopeNote);
-    } else if (cpcb.reasonIfUnavailable) {
-      limitations.push(cpcb.reasonIfUnavailable);
-    }
-    if (forecast.available) {
-      limitations.push(forecast.modelCoverageNote);
-    } else if (forecast.reasonIfUnavailable) {
-      limitations.push(forecast.reasonIfUnavailable);
-    }
+    if (cpcb.available) limitations.push(cpcb.stationScopeNote);
+    else if (cpcb.reasonIfUnavailable) limitations.push(cpcb.reasonIfUnavailable);
+    if (forecast.available) limitations.push(forecast.modelCoverageNote);
+    else if (forecast.reasonIfUnavailable) limitations.push(forecast.reasonIfUnavailable);
 
     const bundle: AirQualityBundle = {
       location,
@@ -279,7 +190,7 @@ app.get('/api/air-quality', async (req, res, next) => {
     };
 
     if (origin !== 'unavailable') {
-      setCachedValue(airCache, cacheKey, bundle, 40);
+      airCache.set(cacheKey, bundle);
     }
     res.setHeader('Cache-Control', 'public, max-age=60');
     res.json(bundle);
@@ -327,34 +238,12 @@ app.post('/api/ai-plan', aiPlanRateLimiter, async (req, res, next) => {
   }
 });
 
-// Structured JSON 404 for unknown /api routes (no HTML fallback)
 app.use('/api/*', (_req, res) => {
   res.status(404).json({ error: 'Unknown API endpoint.' });
 });
 
-// Global Express JSON error middleware (never expose HTML stack traces)
-app.use(
-  (
-    err: unknown,
-    _req: express.Request,
-    res: express.Response,
-    _next: express.NextFunction
-  ) => {
-    const status =
-      typeof err === 'object' &&
-      err !== null &&
-      'status' in err &&
-      typeof (err as { status: unknown }).status === 'number'
-        ? (err as { status: number }).status
-        : 500;
-    const message =
-      err instanceof Error ? err.message : 'Unexpected server error occurred.';
-    console.error('[BreatheWise API Error]', message);
-    res.status(status).json({ error: message });
-  }
-);
+app.use(jsonErrorMiddleware);
 
-// Optional static frontend serving when frontend/dist exists
 const frontendDist = path.resolve(currentDir, '../../frontend/dist');
 if (fs.existsSync(frontendDist)) {
   app.use(

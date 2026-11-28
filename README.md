@@ -8,21 +8,21 @@ BreatheWise helps Indian families and communities respond to severe urban smog a
 ├── vercel.json           # Vercel Services deployment config (/api/* -> backend, /* -> frontend)
 ├── backend/              # Standalone Express + TypeScript API server
 │   ├── src/
-│   │   ├── index.ts      # Security/CSP headers, rate limits, 90s cache, /api/health, /api/geocode, /api/reverse-geocode, /api/air-quality, /api/ai-plan
+│   │   ├── index.ts      # Route wiring (/api/health, /api/geocode, /api/reverse-geocode, /api/air-quality, /api/ai-plan)
 │   │   ├── adapters/     # cpcbAdapter.ts, openMeteoAdapter.ts, aiAdapter.ts
 │   │   ├── data/         # Official CPCB sub-index breakpoints & preset cities
-│   │   └── utils/        # rateLimiter.ts, strict AI output schema & claim validator (aiValidation.ts)
+│   │   └── utils/        # rateLimiter.ts, ttlCache.ts, httpSecurity.ts, aiValidation.ts
 │   └── tests/            # Backend adapter, HTTP security/rate-limit, and AI validation tests
 └── frontend/             # Standalone Vite + React + TypeScript UI
     ├── public/           # Brand icons (icon.svg, forlightmode.svg, fordarkmode.svg)
     ├── src/
-    │   ├── components/   # AirDayTwin, IsometricCityDiorama, AirQualitySummary, HouseholdSetup, DailyPlanSection, CommunitySection, LaymanPictorials, ReactBitsPrimitives, BorderGlow, ErrorBoundary
+    │   ├── components/   # AirDayTwin, twin/*, diorama/*, IsometricCityDiorama, AtmosphericCityScene, AirQualitySummary, HouseholdSetup, DailyPlanSection, CommunitySection, LaymanPictorials, ReactBitsPrimitives, BorderGlow, ErrorBoundary
     │   ├── data/         # Official CPCB display categories, WRI India transport factors, vetted actions
     │   ├── rules/        # Deterministic rule-based recommendation engine
     │   ├── utils/        # Pure Air Day Twin schedule calculator & layman translator
     │   ├── services/     # API client (supports Vite proxy or VITE_API_BASE_URL) & localStorage caching (profile, habits, saved cities)
     │   ├── i18n/         # Full English & Hindi translations
-    │   └── styles/       # Dark twilight tokens, accessible print fridge-sheet stylesheet, BorderGlow styles
+    │   └── styles/       # Modular tokens.css, base.css, diorama.css, sections.css, responsive.css, global.css, BorderGlow.css
     └── tests/            # Twin math, recommendation rules & UI integration tests
 ```
 

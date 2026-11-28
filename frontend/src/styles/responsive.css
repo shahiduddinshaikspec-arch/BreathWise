@@ -1,0 +1,199 @@
+/* Cross-Device Responsive Refinement (320px Small Phones to Laptops/Tablets) */
+@media (max-width: 600px) {
+  .bw-hero {
+    padding: 22px 0 26px;
+  }
+
+  .bw-hero-title {
+    font-size: clamp(1.65rem, 7vw, 2.05rem);
+  }
+
+  .bw-hero-vibe-strip {
+    flex-wrap: wrap;
+    font-size: 0.81rem;
+    padding: 7px 11px;
+  }
+
+  .bw-section,
+  .bw-section-subtle {
+    padding: 22px 0;
+  }
+
+  .bw-pastel-card {
+    padding: 14px !important;
+    box-shadow: 3.5px 3.5px 0 var(--bw-ink) !important;
+  }
+
+  .bw-dark-panel,
+  .bw-dark-panel-glow {
+    border-radius: 18px;
+    box-shadow: 4px 4px 0 var(--bw-ink) !important;
+  }
+
+  .bw-dark-panel,
+  .bw-dark-panel-inner {
+    padding: 14px;
+  }
+
+  .bw-timeline-box,
+  .bw-tradeoffs-box {
+    padding: 10px;
+  }
+
+  .bw-chart-bars {
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    gap: 2px;
+    height: 88px;
+  }
+
+  .bw-diorama-top {
+    padding: 8px 9px;
+    gap: 5px;
+  }
+
+  .bw-diorama-foot {
+    padding: 6px 9px;
+    font-size: 0.72rem;
+  }
+
+  .bw-diorama-quick-pills {
+    margin-left: 0;
+  }
+
+  .bw-cta-btn,
+  .bw-btn-dark-ghost,
+  .bw-btn-secondary {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+    padding: 9px 13px;
+  }
+
+  .bw-input,
+  .bw-activity-name,
+  .bw-dark-input,
+  .bw-dark-select {
+    font-size: max(0.95rem, 16px);
+  }
+
+  .bw-activity-kind-select {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .bw-ticket-preview {
+    font-size: 0.78rem;
+    padding: 10px 12px;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 440px) {
+  .bw-header-inner {
+    min-height: 52px;
+    gap: 6px;
+  }
+
+  .bw-brand-logo {
+    height: 26px;
+  }
+
+  .bw-header-controls {
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .bw-header .bw-chip-btn {
+    padding: 5px 8px;
+    font-size: 0.73rem;
+    gap: 4px;
+  }
+
+  .bw-location-card {
+    padding: 14px;
+    box-shadow: 4px 4px 0 #ff7daf;
+  }
+
+  .bw-location-top {
+    flex-wrap: wrap;
+  }
+
+  .bw-search-form {
+    flex-direction: column;
+  }
+
+  .bw-cpcb-scale-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .bw-vibe-card {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .bw-action-hero-row {
+    gap: 10px;
+  }
+}
+
+/* Printable Fridge Sheet (@media print) */
+@media print {
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #121318 !important;
+  }
+
+  .bw-header,
+  .bw-mobile-nav,
+  .bw-hero,
+  .bw-no-print,
+  .bw-btn-secondary,
+  .bw-btn-dark-ghost,
+  .bw-cta-btn,
+  .bw-city-scene-wrap,
+  .bw-timeline-box,
+  #routine,
+  .bw-footer {
+    display: none !important;
+  }
+
+  .bw-section,
+  .bw-section-subtle {
+    padding: 10px 0 !important;
+  }
+
+  .bw-dark-panel-glow,
+  .bw-dark-panel,
+  .bw-pastel-card,
+  .bw-vibe-card {
+    background: #ffffff !important;
+    color: #121318 !important;
+    box-shadow: none !important;
+    border: 1.5px solid #121318 !important;
+    break-inside: avoid;
+  }
+
+  .bw-tradeoffs-box {
+    background: #ffffff !important;
+    color: #121318 !important;
+    border: 1.5px solid #121318 !important;
+  }
+
+  .bw-tradeoff-card {
+    background: #f8fafc !important;
+    color: #121318 !important;
+    border: 1px solid #cbd5e1 !important;
+  }
+
+  .bw-tradeoff-card * {
+    color: #121318 !important;
+  }
+}
