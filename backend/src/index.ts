@@ -3,11 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AirQualityBundle, CityLocation } from './types/air.js';
 import {
-  fetchOpenMeteoForecast,
   reverseLocateCityWithStatus,
   searchIndianCitiesWithStatus,
 } from './adapters/openMeteoAdapter.js';
-import { fetchCpcbReading } from './adapters/cpcbAdapter.js';
+import { fetchBundledAirQuality } from './services/airQualityService.js';
 import {
   generatePersonalizedExplanations,
   type AiPlanRequestPayload,
@@ -157,39 +156,9 @@ app.get('/api/air-quality', async (req, res, next) => {
       timezone: 'Asia/Kolkata',
     };
 
-    const [cpcb, forecast] = await Promise.all([
-      fetchCpcbReading(name, lat, lon, process.env.DATA_GOV_IN_API_KEY),
-      fetchOpenMeteoForecast(location),
-    ]);
+    const bundle = await fetchBundledAirQuality(location, process.env.DATA_GOV_IN_API_KEY);
 
-    let origin: AirQualityBundle['origin'] = 'unavailable';
-    if (cpcb.available && forecast.available) {
-      origin = 'hybrid_cpcb_and_forecast';
-    } else if (cpcb.available) {
-      origin = 'cpcb_measured';
-    } else if (forecast.available) {
-      origin = 'open_meteo_forecast';
-    }
-
-    const limitations: string[] = [];
-    if (cpcb.available) limitations.push(cpcb.stationScopeNote);
-    else if (cpcb.reasonIfUnavailable) limitations.push(cpcb.reasonIfUnavailable);
-    if (forecast.available) limitations.push(forecast.modelCoverageNote);
-    else if (forecast.reasonIfUnavailable) limitations.push(forecast.reasonIfUnavailable);
-
-    const bundle: AirQualityBundle = {
-      location,
-      fetchedAtIso: new Date().toISOString(),
-      origin,
-      isCached: false,
-      isStale:
-        (!forecast.available || forecast.isStale) && (!cpcb.available || cpcb.isStale),
-      cpcb,
-      forecast,
-      limitations,
-    };
-
-    if (origin !== 'unavailable') {
+    if (bundle.origin !== 'unavailable') {
       airCache.set(cacheKey, bundle);
     }
     res.setHeader('Cache-Control', 'public, max-age=60');
@@ -266,7 +235,7 @@ if (fs.existsSync(frontendDist)) {
 const port = Number(process.env.PORT) || 3001;
 if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   app.listen(port, () => {
-    console.log(`BreatheWise backend listening on http://localhost:${port}`);
+    console.info(`BreatheWise backend listening on http://localhost:${port}`);
   });
 }
 

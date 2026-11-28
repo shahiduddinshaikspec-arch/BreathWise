@@ -16,7 +16,7 @@ interface HeroLocationBarProps {
   selectedCity: CityLocation;
   onSelectCity: (city: CityLocation) => void;
   onSearchQuery: (q: string) => Promise<CitySearchResult>;
-  onUseBrowserLocation: () => Promise<void>;
+  onUseBrowserLocation: () => Promise<void> | void;
   isLocating: boolean;
   locationError: string | null;
   locationNotice?: string | null;

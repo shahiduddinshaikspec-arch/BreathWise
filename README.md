@@ -5,10 +5,12 @@ BreatheWise helps Indian families and communities respond to severe urban smog a
 ## Project Structure (Separated Backend & Frontend)
 
 ```text
+├── eslint.config.mjs     # Workspace-wide TypeScript & React Hooks lint configuration
 ├── vercel.json           # Vercel Services deployment config (/api/* -> backend, /* -> frontend)
 ├── backend/              # Standalone Express + TypeScript API server
 │   ├── src/
 │   │   ├── index.ts      # Route wiring (/api/health, /api/geocode, /api/reverse-geocode, /api/air-quality, /api/ai-plan)
+│   │   ├── services/     # airQualityService.ts (CPCB + Open-Meteo bundle aggregator)
 │   │   ├── adapters/     # cpcbAdapter.ts, openMeteoAdapter.ts, aiAdapter.ts
 │   │   ├── data/         # Official CPCB sub-index breakpoints & preset cities
 │   │   └── utils/        # rateLimiter.ts, ttlCache.ts, httpSecurity.ts, aiValidation.ts
@@ -16,10 +18,11 @@ BreatheWise helps Indian families and communities respond to severe urban smog a
 └── frontend/             # Standalone Vite + React + TypeScript UI
     ├── public/           # Brand icons (icon.svg, forlightmode.svg, fordarkmode.svg)
     ├── src/
-    │   ├── components/   # AirDayTwin, twin/*, diorama/*, IsometricCityDiorama, AtmosphericCityScene, AirQualitySummary, HouseholdSetup, DailyPlanSection, CommunitySection, LaymanPictorials, ReactBitsPrimitives, BorderGlow, ErrorBoundary
+    │   ├── hooks/        # useAirQualitySession.ts, useHouseholdRoutine.ts
+    │   ├── components/   # AirDayTwin, summary/*, plan/*, twin/*, diorama/*, IsometricCityDiorama, AtmosphericCityScene, AirQualitySummary, HouseholdSetup, DailyPlanSection, CommunitySection, LaymanPictorials, ReactBitsPrimitives, BorderGlow, ErrorBoundary
     │   ├── data/         # Official CPCB display categories, WRI India transport factors, vetted actions
     │   ├── rules/        # Deterministic rule-based recommendation engine
-    │   ├── utils/        # Pure Air Day Twin schedule calculator & layman translator
+    │   ├── utils/        # twinCalculations.ts, laymanTranslator.ts, timeHelpers.ts
     │   ├── services/     # API client (supports Vite proxy or VITE_API_BASE_URL) & localStorage caching (profile, habits, saved cities)
     │   ├── i18n/         # Full English & Hindi translations
     │   └── styles/       # Modular tokens.css, base.css, diorama.css, sections.css, responsive.css, global.css, BorderGlow.css
@@ -56,9 +59,10 @@ npm run build           # compiles backend/dist and frontend/dist
 npm start               # runs backend/dist/index.js (also serves frontend/dist with immutable /assets caching)
 ```
 
-Typecheck & automated tests across both workspaces:
+Lint, typecheck & automated tests across both workspaces:
 
 ```bash
+npm run lint
 npm run typecheck
 npm test
 ```

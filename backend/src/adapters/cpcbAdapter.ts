@@ -76,20 +76,7 @@ function buildUnavailableCpcb(
   };
 }
 
-export function parseCpcbRecords(
-  records: unknown[],
-  requestedCity: string,
-  targetLat: number,
-  targetLon: number,
-  now: Date = new Date()
-): CpcbOfficialReading {
-  if (!Array.isArray(records) || records.length === 0) {
-    return buildUnavailableCpcb(
-      requestedCity,
-      `No official CPCB station records found for ${requestedCity}.`
-    );
-  }
-
+function groupRecordsByStation(records: unknown[]): Map<string, RawCpcbRecord[]> {
   const byStation = new Map<string, RawCpcbRecord[]>();
   for (const r of records) {
     if (!r || typeof r !== 'object') continue;
@@ -99,14 +86,14 @@ export function parseCpcbRecords(
     list.push(rec);
     byStation.set(station, list);
   }
+  return byStation;
+}
 
-  if (byStation.size === 0) {
-    return buildUnavailableCpcb(
-      requestedCity,
-      `No valid CPCB monitoring stations parsed for ${requestedCity}.`
-    );
-  }
-
+function selectBestStation(
+  byStation: Map<string, RawCpcbRecord[]>,
+  targetLat: number,
+  targetLon: number
+): { stationName: string; records: RawCpcbRecord[] } {
   let bestStationName = '';
   let bestRecords: RawCpcbRecord[] = [];
   let bestScore = -Infinity;
@@ -135,56 +122,90 @@ export function parseCpcbRecords(
     }
   }
 
+  return { stationName: bestStationName, records: bestRecords };
+}
+
+function parsePollutantRecord(r: RawCpcbRecord): CpcbPollutantMeasurement | null {
+  const rawId = (r.pollutant_id ?? '').trim().toUpperCase();
+  if (!rawId) return null;
+
+  // Live data.gov.in resource 3b01bcb8 returns precomputed AQI sub-indices under avg_value
+  // with no unit field, whereas concentration feeds supply pollutant_avg + pollutant_unit.
+  const isSubIndexFeed =
+    r.avg_value !== undefined && r.pollutant_avg === undefined && !r.pollutant_unit;
+
+  let avg = toFiniteNumber(r.avg_value ?? r.pollutant_avg);
+  const min = toFiniteNumber(r.min_value ?? r.pollutant_min);
+  const max = toFiniteNumber(r.max_value ?? r.pollutant_max);
+  let unit = isSubIndexFeed ? 'AQI sub-index' : (r.pollutant_unit ?? '').trim() || 'µg/m³';
+
+  let subIndex: number | null;
+  if (isSubIndexFeed) {
+    subIndex = avg !== null ? Math.max(0, Math.min(500, Math.round(avg))) : null;
+  } else {
+    let concentrationForSubIndex = avg;
+    if (rawId === 'CO' && avg !== null && unit.toLowerCase().includes('ug')) {
+      concentrationForSubIndex = avg / 1000;
+      avg = Math.round((avg / 1000) * 100) / 100;
+      unit = 'mg/m³';
+    }
+    subIndex =
+      concentrationForSubIndex !== null
+        ? computeCpcbSubIndex(rawId, concentrationForSubIndex)
+        : null;
+  }
+
+  return { pollutantId: rawId, avg, min, max, unit, subIndex };
+}
+
+function summarizeStationScope(isStale: boolean, validCount: number, hasPm: boolean): string {
+  if (isStale) {
+    return 'Station reading is older than 6 hours (marked stale) and excluded from live AQI claims.';
+  }
+  if (validCount < 3 || !hasPm) {
+    return 'Station reported fewer than 3 pollutants or lacked PM2.5/PM10; per CPCB criteria, an overall AQI is not reported.';
+  }
+  return 'Measured at a single CPCB continuous ambient station; street-level conditions near traffic or construction can differ.';
+}
+
+/** Parses and validates official CPCB records into the best nearby continuous station summary. */
+export function parseCpcbRecords(
+  records: unknown[],
+  requestedCity: string,
+  targetLat: number,
+  targetLon: number,
+  now: Date = new Date()
+): CpcbOfficialReading {
+  if (!Array.isArray(records) || records.length === 0) {
+    return buildUnavailableCpcb(
+      requestedCity,
+      `No official CPCB station records found for ${requestedCity}.`
+    );
+  }
+
+  const byStation = groupRecordsByStation(records);
+  if (byStation.size === 0) {
+    return buildUnavailableCpcb(
+      requestedCity,
+      `No valid CPCB monitoring stations parsed for ${requestedCity}.`
+    );
+  }
+
+  const { stationName: bestStationName, records: bestRecords } = selectBestStation(
+    byStation,
+    targetLat,
+    targetLon
+  );
+
   const first = bestRecords[0];
   const parsedDate = parseCpcbTimestamp(first.last_update);
   const lastUpdateIso = parsedDate ? parsedDate.toISOString() : '';
   const isStale =
     !parsedDate || now.getTime() - parsedDate.getTime() > 6 * 60 * 60 * 1000;
 
-  const measurements: CpcbPollutantMeasurement[] = [];
-  for (const r of bestRecords) {
-    const rawId = (r.pollutant_id ?? '').trim().toUpperCase();
-    if (!rawId) continue;
-
-    // Live data.gov.in resource 3b01bcb8 returns precomputed AQI sub-indices under avg_value
-    // with no unit field, whereas concentration feeds supply pollutant_avg + pollutant_unit.
-    const isSubIndexFeed =
-      r.avg_value !== undefined &&
-      r.pollutant_avg === undefined &&
-      !r.pollutant_unit;
-
-    let avg = toFiniteNumber(r.avg_value ?? r.pollutant_avg);
-    const min = toFiniteNumber(r.min_value ?? r.pollutant_min);
-    const max = toFiniteNumber(r.max_value ?? r.pollutant_max);
-    let unit = isSubIndexFeed
-      ? 'AQI sub-index'
-      : (r.pollutant_unit ?? '').trim() || 'µg/m³';
-
-    let subIndex: number | null;
-    if (isSubIndexFeed) {
-      subIndex = avg !== null ? Math.max(0, Math.min(500, Math.round(avg))) : null;
-    } else {
-      let concentrationForSubIndex = avg;
-      if (rawId === 'CO' && avg !== null && unit.toLowerCase().includes('ug')) {
-        concentrationForSubIndex = avg / 1000;
-        avg = Math.round((avg / 1000) * 100) / 100;
-        unit = 'mg/m³';
-      }
-      subIndex =
-        concentrationForSubIndex !== null
-          ? computeCpcbSubIndex(rawId, concentrationForSubIndex)
-          : null;
-    }
-
-    measurements.push({
-      pollutantId: rawId,
-      avg,
-      min,
-      max,
-      unit,
-      subIndex,
-    });
-  }
+  const measurements = bestRecords
+    .map(parsePollutantRecord)
+    .filter((m): m is CpcbPollutantMeasurement => m !== null);
 
   const validSubIndices = measurements.filter(
     (m): m is CpcbPollutantMeasurement & { subIndex: number } => m.subIndex !== null
@@ -195,7 +216,6 @@ export function parseCpcbRecords(
 
   let aqiValue: number | null = null;
   let dominantPollutant: string | null = null;
-
   if (!isStale && validSubIndices.length >= 3 && hasPm) {
     const worst = validSubIndices.reduce((acc, cur) =>
       cur.subIndex > acc.subIndex ? cur : acc
@@ -204,29 +224,21 @@ export function parseCpcbRecords(
     dominantPollutant = worst.pollutantId;
   }
 
-  const categoryKey = aqiValue !== null ? getCpcbCategoryKey(aqiValue) : null;
-  const sLat = toFiniteNumber(first.latitude) ?? undefined;
-  const sLon = toFiniteNumber(first.longitude) ?? undefined;
-
   return {
     available: true,
     stationName: bestStationName,
     city: first.city?.trim() || requestedCity,
     state: first.state?.trim() || '',
-    latitude: sLat,
-    longitude: sLon,
+    latitude: toFiniteNumber(first.latitude) ?? undefined,
+    longitude: toFiniteNumber(first.longitude) ?? undefined,
     lastUpdateIso,
     isStale,
     aqiValue,
     dominantPollutant,
-    categoryKey,
+    categoryKey: aqiValue !== null ? getCpcbCategoryKey(aqiValue) : null,
     pollutantCount: validSubIndices.length,
     measurements,
-    stationScopeNote: isStale
-      ? 'Station reading is older than 6 hours (marked stale) and excluded from live AQI claims.'
-      : validSubIndices.length < 3 || !hasPm
-        ? 'Station reported fewer than 3 pollutants or lacked PM2.5/PM10; per CPCB criteria, an overall AQI is not reported.'
-        : 'Measured at a single CPCB continuous ambient station; street-level conditions near traffic or construction can differ.',
+    stationScopeNote: summarizeStationScope(isStale, validSubIndices.length, hasPm),
   };
 }
 

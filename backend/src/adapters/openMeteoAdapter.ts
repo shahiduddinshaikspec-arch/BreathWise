@@ -284,7 +284,7 @@ export async function reverseLocateCityWithStatus(
 ): Promise<ReverseLocateOutcome> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
-  let fallbackReason = 'Reverse location lookup unavailable; using nearest major city hub name.';
+  let fallbackReason: string;
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
       latitude

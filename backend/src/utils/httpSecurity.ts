@@ -70,11 +70,12 @@ export function parseValidCoordinates(
 /** Strips ASCII control characters, collapses whitespace, and caps string length. */
 export function sanitizeTextParam(value: unknown, maxLen = 80, fallback = ''): string {
   if (typeof value !== 'string') return fallback;
-  const cleaned = value
-    .replace(/[\u0000-\u001F\u007F]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
+  let stripped = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    stripped += code < 0x20 || code === 0x7f ? ' ' : value[i];
+  }
+  const cleaned = stripped.replace(/\s+/g, ' ').trim().slice(0, maxLen);
   return cleaned || fallback;
 }
 

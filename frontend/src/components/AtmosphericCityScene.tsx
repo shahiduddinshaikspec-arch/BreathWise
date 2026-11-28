@@ -1,9 +1,10 @@
 import React from 'react';
-import { ArrowRight, Clock, Moon, Sparkles, Sun, Wind } from 'lucide-react';
+import { ArrowRight, Moon, Sparkles, Sun, Wind } from 'lucide-react';
 import type { Language, RoutineActivity, TravelMode } from '../types/air';
-import { classifyModeledPm25 } from '../data/cpcbReference';
-import { formatMinutesToHHMM } from '../utils/twinCalculations';
-import { IsometricCityDiorama } from './IsometricCityDiorama';
+import { getCurrentIstHour, isNightHour } from '../utils/timeHelpers';
+import { DioramaPanel } from './diorama/DioramaPanel';
+
+export { isNightHour } from '../utils/timeHelpers';
 
 interface AtmosphericCitySceneProps {
   cityName: string;
@@ -23,229 +24,25 @@ interface AtmosphericCitySceneProps {
   isCached: boolean;
 }
 
-const INK = '#17191f';
+const TRAVEL_LABELS_EN: Record<TravelMode, string> = {
+  walk: 'Walk',
+  cycle: 'Cycle',
+  transit: 'Metro/Bus',
+  two_wheeler: 'Two-wheeler',
+  car_auto: 'Car/Auto',
+};
 
-export function isNightHour(hour: number): boolean {
-  const normalized = ((Math.floor(hour) % 24) + 24) % 24;
-  return normalized < 6 || normalized >= 18;
-}
-
-function getCurrentIstHour(): number {
-  const str = new Intl.DateTimeFormat('en-GB', {
-    hour: 'numeric',
-    hour12: false,
-    timeZone: 'Asia/Kolkata',
-  }).format(new Date());
-  const parsed = Number.parseInt(str, 10);
-  return Number.isNaN(parsed) ? new Date().getHours() : parsed % 24;
-}
-
-function summarizeScenario(
-  activities: RoutineActivity[],
-  fallbackHour: number,
-  selectedHour: number | null
-): {
-  modes: Set<TravelMode>;
-  focusHour: number;
-  earliestTime: string;
-  primaryMode: TravelMode;
-} {
-  const modes = new Set<TravelMode>(activities.map((a) => a.travelMode));
-  const sorted = [...activities].sort((a, b) => a.startMinutes - b.startMinutes);
-  const earliest = sorted[0];
-  const flexibleStop = activities.find((a) => a.flexibleTiming) ?? earliest;
-  const focusHour =
-    selectedHour !== null
-      ? selectedHour
-      : flexibleStop
-        ? Math.floor(flexibleStop.startMinutes / 60) % 24
-        : fallbackHour;
-
-  const modePriority: TravelMode[] = [
-    'car_auto',
-    'two_wheeler',
-    'transit',
-    'cycle',
-    'walk',
-  ];
-  const primaryMode =
-    modePriority.find((m) => modes.has(m)) ?? earliest?.travelMode ?? 'walk';
-
-  return {
-    modes,
-    focusHour,
-    earliestTime: earliest ? formatMinutesToHHMM(earliest.startMinutes) : '07:30',
-    primaryMode,
-  };
-}
+const TRAVEL_LABELS_HI: Record<TravelMode, string> = {
+  walk: 'पैदल',
+  cycle: 'साइकिल',
+  transit: 'मेट्रो/बस',
+  two_wheeler: 'दोपहिया',
+  car_auto: 'कार/ऑटो',
+};
 
 /**
- * Renders one side of the interactive Before/After vector cityscape diorama,
- * tailored directly to the scenario's average PM2.5, sky hour, and active rides.
- */
-const DioramaPanel: React.FC<{
-  mode: 'usual' | 'suggested';
-  title: string;
-  cityName: string;
-  avgPm25: number | null;
-  activities: RoutineActivity[];
-  selectedHour: number | null;
-  isActive: boolean;
-  onSelect: () => void;
-  language: Language;
-  deltaPct: number | null;
-  travelModeLabels: Record<TravelMode, string>;
-}> = ({
-  mode,
-  title,
-  cityName,
-  avgPm25,
-  activities,
-  selectedHour,
-  isActive,
-  onSelect,
-  language,
-  deltaPct,
-  travelModeLabels,
-}) => {
-    const info = summarizeScenario(
-      activities,
-      mode === 'suggested' ? 14 : 7,
-      selectedHour
-    );
-    const tierInfo = avgPm25 !== null ? classifyModeledPm25(avgPm25) : null;
-    const tier = tierInfo?.tier ?? (mode === 'suggested' ? 'elevated' : 'high');
-
-    const isSuggested = mode === 'suggested';
-    const hr = info.focusHour;
-    const isNight = isNightHour(hr);
-
-    // Sky palette reacts cleanly to both time of day & pollutant tier
-    const skyTop = isNight
-      ? isSuggested
-        ? '#111c36'
-        : '#1a152e'
-      : isSuggested
-        ? tier === 'very_high'
-          ? '#392842'
-          : '#173859'
-        : tier === 'very_high'
-          ? '#3d1c2e'
-          : tier === 'high'
-            ? '#33203d'
-            : '#232842';
-
-    const skyBottom = isNight
-      ? isSuggested
-        ? '#1d3458'
-        : tier === 'very_high'
-          ? '#45233c'
-          : '#2b2447'
-      : isSuggested
-        ? tier === 'very_high'
-          ? '#633c5c'
-          : '#2d688f'
-        : tier === 'very_high'
-          ? '#6e3045'
-          : tier === 'high'
-            ? '#5b355c'
-            : '#37486e';
-
-    const accent = isSuggested ? '#5bc9fe' : '#ff7daf';
-
-    const modeTags = Array.from(info.modes)
-      .slice(0, 3)
-      .map((m) => travelModeLabels[m])
-      .join(' · ');
-
-    const statusText = isSuggested
-      ? deltaPct !== null && deltaPct < 0
-        ? `${Math.abs(deltaPct)}% ${language === 'hi' ? 'हल्की हवा' : 'lighter air'}`
-        : language === 'hi'
-          ? 'हल्का विंडो व साफ़ सवारी'
-          : 'Lighter slots & swaps'
-      : language === 'hi'
-        ? 'सामान्य पीक रूट'
-        : 'Peak-hour baseline';
-
-    return (
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-pressed={isActive}
-        className={`bw-diorama-panel ${isSuggested ? 'bw-diorama-panel--suggested' : 'bw-diorama-panel--usual'
-          } ${isActive ? 'is-active' : ''}`}
-      >
-        <div className="bw-diorama-top">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span
-              className="bw-pill"
-              style={{
-                background: isSuggested ? '#5bc9fe' : '#ff7daf',
-                color: INK,
-                borderColor: INK,
-              }}
-            >
-              {isSuggested ? (
-                <Sparkles size={13} aria-hidden="true" />
-              ) : (
-                <Clock size={13} aria-hidden="true" />
-              )}
-              <span>{title}</span>
-            </span>
-            {avgPm25 !== null && (
-              <span
-                className="bw-pill"
-                style={{
-                  background: '#121318',
-                  color: '#fff8dc',
-                  borderColor: accent,
-                }}
-              >
-                ~{avgPm25} µg/m³
-              </span>
-            )}
-          </div>
-
-          <span
-            className="bw-pill"
-            style={{
-              background: isSuggested ? '#ffd84d' : '#2a2d3a',
-              color: isSuggested ? INK : '#f8fafc',
-              borderColor: isSuggested ? INK : 'rgba(255,255,255,0.28)',
-            }}
-          >
-            {statusText}
-          </span>
-        </div>
-
-        <IsometricCityDiorama
-          mode={mode}
-          cityName={cityName}
-          title={title}
-          avgPm25={avgPm25}
-          tier={tier}
-          focusHour={hr}
-          isNight={isNight}
-          modes={info.modes}
-          skyTop={skyTop}
-          skyBottom={skyBottom}
-          ariaLabel={modeTags}
-        />
-
-        <div className="bw-diorama-foot">
-          <span>
-            {String(info.focusHour).padStart(2, '0')}:00 · {modeTags}
-          </span>
-          <span style={{ opacity: 0.78 }}>{info.earliestTime} start</span>
-        </div>
-      </button>
-    );
-  };
-
-/**
- * Interactive Side-by-Side Before/After Indian Urban Diorama comparing "My usual day"
- * with "A suggested day", synchronized live with travel modes, selected hour, and day/night sky.
+ * Interactive side-by-side Before/After Indian urban diorama comparing "My usual day"
+ * with "A suggested day", synchronized with travel modes, selected hour, and day/night sky.
  */
 export const AtmosphericCityScene: React.FC<AtmosphericCitySceneProps> = ({
   cityName,
@@ -272,31 +69,27 @@ export const AtmosphericCityScene: React.FC<AtmosphericCitySceneProps> = ({
       ? Math.round(((suggestedAvgPm25 - usualAvgPm25) / usualAvgPm25) * 100)
       : null;
 
-  const travelModeLabels: Record<TravelMode, string> =
-    language === 'hi'
-      ? {
-        walk: 'पैदल',
-        cycle: 'साइकिल',
-        transit: 'मेट्रो/बस',
-        two_wheeler: 'दोपहिया',
-        car_auto: 'कार/ऑटो',
-      }
-      : {
-        walk: 'Walk',
-        cycle: 'Cycle',
-        transit: 'Metro/Bus',
-        two_wheeler: 'Two-wheeler',
-        car_auto: 'Car/Auto',
-      };
+  const travelModeLabels = language === 'hi' ? TRAVEL_LABELS_HI : TRAVEL_LABELS_EN;
 
   return (
     <div className="bw-city-scene-wrap">
       <div className="bw-diorama-bar">
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontWeight: 800 }}>
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            flexWrap: 'wrap',
+            fontWeight: 800,
+          }}
+        >
           <Wind size={15} color="#5bc9fe" aria-hidden="true" />
           <span>{cityName}</span>
           {selectedHour !== null && (
-            <span className="bw-pill bw-pill-yellow" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span
+              className="bw-pill bw-pill-yellow"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            >
               {isNightHour(selectedHour) ? (
                 <Moon size={12} strokeWidth={2.6} aria-hidden="true" />
               ) : (
@@ -326,7 +119,11 @@ export const AtmosphericCityScene: React.FC<AtmosphericCitySceneProps> = ({
                 className={`bw-scene-chip ${selectedHour === nowIstHour ? 'is-selected' : ''}`}
                 onClick={() => onSelectHour(nowIstHour)}
               >
-                {nowIsNight ? <Moon size={12} aria-hidden="true" /> : <Sun size={12} aria-hidden="true" />}
+                {nowIsNight ? (
+                  <Moon size={12} aria-hidden="true" />
+                ) : (
+                  <Sun size={12} aria-hidden="true" />
+                )}
                 <span>
                   {language === 'hi'
                     ? `अभी ${String(nowIstHour).padStart(2, '0')}:00`
@@ -336,10 +133,16 @@ export const AtmosphericCityScene: React.FC<AtmosphericCitySceneProps> = ({
               {peakHour !== null && peakHour !== nowIstHour && (
                 <button
                   type="button"
-                  className={`bw-scene-chip bw-scene-chip--pink ${selectedHour === peakHour ? 'is-selected' : ''}`}
+                  className={`bw-scene-chip bw-scene-chip--pink ${
+                    selectedHour === peakHour ? 'is-selected' : ''
+                  }`}
                   onClick={() => onSelectHour(peakHour)}
                 >
-                  {isNightHour(peakHour) ? <Moon size={12} aria-hidden="true" /> : <Sun size={12} aria-hidden="true" />}
+                  {isNightHour(peakHour) ? (
+                    <Moon size={12} aria-hidden="true" />
+                  ) : (
+                    <Sun size={12} aria-hidden="true" />
+                  )}
                   <span>
                     {language === 'hi'
                       ? `पीक ${String(peakHour).padStart(2, '0')}:00`
