@@ -62,7 +62,7 @@ export async function generatePersonalizedExplanations(
     city: safeCity,
     dataOrigin: payload.bundle.origin,
     cpcbAqi: payload.bundle.cpcb?.available ? payload.bundle.cpcb.aqiValue : null,
-    relativeWindow: payload.tradeoffs.relativeWindow,
+    cleanerLowerPollutionWindow: payload.tradeoffs.relativeWindow,
     outdoorMinutesMovedAwayFromPeak: payload.tradeoffs.outdoorMinutesMovedAwayFromPeak,
     hasAirPurifier: Boolean(payload.profile.equipment?.hasAirPurifier),
     lowCostOnly: Boolean(payload.profile.equipment?.lowCostOnly),
@@ -77,7 +77,8 @@ export async function generatePersonalizedExplanations(
     '2. Every actionId MUST come strictly from allowedActionIds. Never invent actions.',
     '3. Never invent AQI readings, pollutant numbers, emissions numbers, sources, or medical diagnoses.',
     '4. Never claim one person lowers city AQI or promise guaranteed health outcomes.',
-    '5. Respond in the requested language using warm, plain everyday layman words (like a friendly weather host, zero technical jargon): summaryNote <= 260 characters and each personalizedExplanation <= 220 characters.',
+    '5. Treat cleanerLowerPollutionWindow (if provided) strictly as the relatively CLEANEST daytime hours to step out or ventilate—never as peak pollution.',
+    '6. Respond in the requested language using warm, plain everyday layman words (like a friendly weather host, zero technical jargon): summaryNote <= 260 characters and each personalizedExplanation <= 220 characters.',
   ].join('\n');
 
   const userPrompt = `Context JSON:\n${JSON.stringify(sanitizedSummary)}`;
