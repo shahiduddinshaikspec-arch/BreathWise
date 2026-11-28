@@ -36,8 +36,21 @@ export function applyCorsHeaders(
   res: express.Response,
   next: express.NextFunction
 ): void {
-  const origin = process.env.CORS_ORIGIN?.trim() || '*';
-  res.setHeader('Access-Control-Allow-Origin', origin);
+  const configured = process.env.CORS_ORIGIN?.trim() || '*';
+  if (configured === '*') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  } else {
+    const allowed = configured
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    const requestOrigin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    const matched = allowed.includes(requestOrigin) ? requestOrigin : allowed[0];
+    if (matched) {
+      res.setHeader('Access-Control-Allow-Origin', matched);
+    }
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') {
@@ -79,7 +92,7 @@ export function sanitizeTextParam(value: unknown, maxLen = 80, fallback = ''): s
   return cleaned || fallback;
 }
 
-/** Structured JSON Express error middleware ensuring HTML stack traces never leak. */
+/** Structured JSON Express error middleware masking internal details on 5xx failures. */
 export function jsonErrorMiddleware(
   err: unknown,
   _req: express.Request,
@@ -93,8 +106,12 @@ export function jsonErrorMiddleware(
     typeof (err as { status: unknown }).status === 'number'
       ? (err as { status: number }).status
       : 500;
-  const message =
+  const internalMessage =
     err instanceof Error ? err.message : 'Unexpected server error occurred.';
-  console.error('[BreatheWise API Error]', message);
-  res.status(status).json({ error: message });
+  console.error('[BreatheWise API Error]', internalMessage);
+  const publicMessage =
+    status >= 400 && status < 500 && err instanceof Error
+      ? err.message
+      : 'Internal server error.';
+  res.status(status).json({ error: publicMessage });
 }

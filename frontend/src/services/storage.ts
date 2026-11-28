@@ -14,6 +14,10 @@ const LANG_STORAGE_KEY = 'breathewise_language_v1';
 const AI_CONSENT_KEY = 'breathewise_ai_consent_v1';
 const DONE_TODAY_KEY = 'breathewise_done_today_v1';
 
+const QUICK_PRESET_NAMES = new Set(
+  PRESET_INDIAN_CITIES.slice(0, 7).map((c) => c.name.toLowerCase())
+);
+
 export const DEFAULT_ACTIVITIES: RoutineActivity[] = [
   {
     id: 'act-school',
@@ -60,34 +64,60 @@ export const DEFAULT_PROFILE: HouseholdProfile = {
   sensitiveMember: false,
 };
 
+function readJsonStorage<T>(key: string, warnContext?: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch (err) {
+    if (warnContext) {
+      console.warn(`[BreatheWise] Resetting unreadable ${warnContext} in storage:`, err);
+    }
+    return null;
+  }
+}
+
+function writeJsonStorage(key: string, value: unknown, warnContext?: string): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    if (warnContext) {
+      console.warn(`[BreatheWise] Could not save ${warnContext} locally:`, err);
+    }
+  }
+}
+
+function isValidCityLocation(candidate: unknown): candidate is CityLocation {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const c = candidate as Partial<CityLocation>;
+  return (
+    typeof c.name === 'string' &&
+    c.name.trim().length > 0 &&
+    Number.isFinite(c.latitude) &&
+    Number.isFinite(c.longitude)
+  );
+}
+
+/** Loads the saved on-device household profile or returns default routine settings. */
 export function loadHouseholdProfile(): HouseholdProfile {
-  try {
-    const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-    if (!raw) return DEFAULT_PROFILE;
-    const parsed = JSON.parse(raw) as HouseholdProfile;
-    if (!parsed || !Array.isArray(parsed.activities)) return DEFAULT_PROFILE;
-    return parsed;
-  } catch (err) {
-    console.warn('[BreatheWise] Resetting unreadable household profile in storage:', err);
-    return DEFAULT_PROFILE;
-  }
+  const parsed = readJsonStorage<HouseholdProfile>(PROFILE_STORAGE_KEY, 'household profile');
+  if (!parsed || !Array.isArray(parsed.activities)) return DEFAULT_PROFILE;
+  return parsed;
 }
 
+/** Persists the household profile strictly to browser localStorage. */
 export function saveHouseholdProfile(profile: HouseholdProfile): void {
-  try {
-    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
-  } catch (err) {
-    console.warn('[BreatheWise] Could not save household profile locally:', err);
-  }
+  writeJsonStorage(PROFILE_STORAGE_KEY, profile, 'household profile');
 }
 
+/** Removes device-only household setup, AI opt-in, and daily habit progress. */
 export function clearHouseholdProfile(): HouseholdProfile {
   try {
     localStorage.removeItem(PROFILE_STORAGE_KEY);
     localStorage.removeItem(AI_CONSENT_KEY);
     localStorage.removeItem(DONE_TODAY_KEY);
   } catch {
-    // Ignore
+    // Ignore storage removal errors in restricted environments
   }
   return {
     ...DEFAULT_PROFILE,
@@ -95,46 +125,39 @@ export function clearHouseholdProfile(): HouseholdProfile {
   };
 }
 
+/** Loads the last selected Indian city or defaults to the primary preset city. */
 export function loadSavedCity(): CityLocation {
-  try {
-    const raw = localStorage.getItem(CITY_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as CityLocation;
-      if (parsed && Number.isFinite(parsed.latitude) && Number.isFinite(parsed.longitude)) {
-        return parsed;
-      }
-    }
-  } catch {
-    // Ignore
+  const parsed = readJsonStorage<unknown>(CITY_STORAGE_KEY);
+  if (isValidCityLocation(parsed)) {
+    return parsed;
   }
   return { ...PRESET_INDIAN_CITIES[0], country: 'India' };
 }
 
+/** Persists the active city location to localStorage. */
 export function saveCity(city: CityLocation): void {
-  try {
-    localStorage.setItem(CITY_STORAGE_KEY, JSON.stringify(city));
-  } catch {
-    // Ignore
-  }
+  writeJsonStorage(CITY_STORAGE_KEY, city);
 }
 
+/** Loads saved UI language ('en' or 'hi'). */
 export function loadSavedLanguage(): Language {
   try {
-    const raw = localStorage.getItem(LANG_STORAGE_KEY);
-    return raw === 'hi' ? 'hi' : 'en';
+    return localStorage.getItem(LANG_STORAGE_KEY) === 'hi' ? 'hi' : 'en';
   } catch {
     return 'en';
   }
 }
 
+/** Persists selected UI language. */
 export function saveLanguage(lang: Language): void {
   try {
     localStorage.setItem(LANG_STORAGE_KEY, lang);
   } catch {
-    // Ignore
+    // Ignore storage quota errors
   }
 }
 
+/** Loads explicit user consent flag for opt-in server-side AI explanations. */
 export function loadAiConsent(): boolean {
   try {
     return localStorage.getItem(AI_CONSENT_KEY) === 'true';
@@ -143,37 +166,28 @@ export function loadAiConsent(): boolean {
   }
 }
 
+/** Persists explicit opt-in AI consent preference. */
 export function saveAiConsent(consent: boolean): void {
   try {
     localStorage.setItem(AI_CONSENT_KEY, consent ? 'true' : 'false');
   } catch {
-    // Ignore
+    // Ignore storage quota errors
   }
 }
 
-const QUICK_PRESET_NAMES = new Set(PRESET_INDIAN_CITIES.slice(0, 7).map((c) => c.name.toLowerCase()));
-
+/** Loads up to 3 custom searched cities, excluding built-in quick presets. */
 export function loadRecentCities(): CityLocation[] {
-  try {
-    const raw = localStorage.getItem(RECENT_CITIES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (c): c is CityLocation =>
-          Boolean(c) &&
-          typeof c.name === 'string' &&
-          Number.isFinite(c.latitude) &&
-          Number.isFinite(c.longitude) &&
-          !QUICK_PRESET_NAMES.has(c.name.toLowerCase())
-      )
-      .slice(0, 3);
-  } catch {
-    return [];
-  }
+  const parsed = readJsonStorage<unknown[]>(RECENT_CITIES_KEY);
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter(
+      (c): c is CityLocation =>
+        isValidCityLocation(c) && !QUICK_PRESET_NAMES.has(c.name.toLowerCase())
+    )
+    .slice(0, 3);
 }
 
+/** Pins a non-preset searched city at the front of the saved search list (max 3). */
 export function saveRecentCity(city: CityLocation): CityLocation[] {
   const existing = loadRecentCities();
   if (QUICK_PRESET_NAMES.has(city.name.toLowerCase())) {
@@ -183,23 +197,16 @@ export function saveRecentCity(city: CityLocation): CityLocation[] {
     city,
     ...existing.filter((c) => c.name.toLowerCase() !== city.name.toLowerCase()),
   ].slice(0, 3);
-  try {
-    localStorage.setItem(RECENT_CITIES_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore
-  }
+  writeJsonStorage(RECENT_CITIES_KEY, next);
   return next;
 }
 
+/** Removes a pinned city from saved searches by name. */
 export function removeRecentCity(cityName: string): CityLocation[] {
   const next = loadRecentCities().filter(
     (c) => c.name.toLowerCase() !== cityName.toLowerCase()
   );
-  try {
-    localStorage.setItem(RECENT_CITIES_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore
-  }
+  writeJsonStorage(RECENT_CITIES_KEY, next);
   return next;
 }
 
@@ -212,27 +219,16 @@ function getTodayIstDateKey(): string {
   }).format(new Date());
 }
 
+/** Loads habit action IDs marked done for the current IST calendar day. */
 export function loadDoneTodayIds(): VettedActionId[] {
-  try {
-    const raw = localStorage.getItem(DONE_TODAY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as { date?: string; ids?: VettedActionId[] };
-    if (!parsed || parsed.date !== getTodayIstDateKey() || !Array.isArray(parsed.ids)) {
-      return [];
-    }
-    return parsed.ids;
-  } catch {
+  const parsed = readJsonStorage<{ date?: string; ids?: VettedActionId[] }>(DONE_TODAY_KEY);
+  if (!parsed || parsed.date !== getTodayIstDateKey() || !Array.isArray(parsed.ids)) {
     return [];
   }
+  return parsed.ids;
 }
 
+/** Persists completed habit action IDs stamped with the current IST calendar date. */
 export function saveDoneTodayIds(ids: VettedActionId[]): void {
-  try {
-    localStorage.setItem(
-      DONE_TODAY_KEY,
-      JSON.stringify({ date: getTodayIstDateKey(), ids })
-    );
-  } catch {
-    // Ignore
-  }
+  writeJsonStorage(DONE_TODAY_KEY, { date: getTodayIstDateKey(), ids });
 }

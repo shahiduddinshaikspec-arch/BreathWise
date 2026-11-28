@@ -14,9 +14,12 @@ interface Bucket {
 const allBuckets: Array<Map<string, Bucket>> = [];
 
 function resolveClientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
+  // Prefer Vercel's platform-authenticated client IP header when deployed, otherwise Express req.ip
+  if (process.env.VERCEL) {
+    const vercelIp = req.headers['x-vercel-forwarded-for'];
+    if (typeof vercelIp === 'string' && vercelIp.trim()) {
+      return vercelIp.split(',')[0].trim();
+    }
   }
   return req.ip || req.socket.remoteAddress || 'unknown';
 }

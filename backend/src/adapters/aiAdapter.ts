@@ -1,10 +1,11 @@
-import type {
-  AiPersonalizationResult,
-  AirQualityBundle,
-  HouseholdProfileSummary,
-  Language,
-  TwinTradeoffBrief,
-  VettedActionId,
+import {
+  VETTED_ACTION_IDS,
+  type AiPersonalizationResult,
+  type AirQualityBundle,
+  type HouseholdProfileSummary,
+  type Language,
+  type TwinTradeoffBrief,
+  type VettedActionId,
 } from '../types/air.js';
 import { validateAiOutput } from '../utils/aiValidation.js';
 import { sanitizeTextParam } from '../utils/httpSecurity.js';
@@ -171,6 +172,13 @@ export async function generatePersonalizedExplanations(
   }
 
   const safeCity = sanitizeTextParam(payload.cityName, 80, 'Your city');
+  const allowedActionIds = payload.selectedActionIds
+    .filter((id) => VETTED_ACTION_IDS.has(id))
+    .slice(0, 6);
+
+  if (allowedActionIds.length === 0) {
+    return buildFallbackResult('No vetted action IDs supplied for personalization.');
+  }
 
   const sanitizedSummary = {
     language: payload.language === 'hi' ? 'Hindi (Devanagari)' : 'English',
@@ -182,7 +190,7 @@ export async function generatePersonalizedExplanations(
     hasAirPurifier: Boolean(payload.profile.equipment?.hasAirPurifier),
     lowCostOnly: Boolean(payload.profile.equipment?.lowCostOnly),
     sensitiveMember: Boolean(payload.profile.sensitiveMember),
-    allowedActionIds: payload.selectedActionIds.slice(0, 6),
+    allowedActionIds,
   };
 
   const systemPrompt = [
@@ -206,7 +214,7 @@ export async function generatePersonalizedExplanations(
         geminiKey,
         systemPrompt,
         userPrompt,
-        payload.selectedActionIds,
+        allowedActionIds,
         controller.signal
       );
     }
@@ -214,7 +222,7 @@ export async function generatePersonalizedExplanations(
       openaiKey!,
       systemPrompt,
       userPrompt,
-      payload.selectedActionIds,
+      allowedActionIds,
       controller.signal
     );
   } catch (err) {

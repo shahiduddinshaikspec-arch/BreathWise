@@ -1,7 +1,9 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { app } from '../src/index.js';
+import { generatePersonalizedExplanations } from '../src/adapters/aiAdapter.js';
+import { jsonErrorMiddleware } from '../src/utils/httpSecurity.js';
 import { resetAllRateLimits } from '../src/utils/rateLimiter.js';
 
 let server: http.Server;
@@ -157,12 +159,66 @@ describe('BreatheWise HTTP security, validation & routing', () => {
 
     const blockedRes = await fetch(`${baseUrl}/api/ai-plan`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-For': '203.0.113.99',
+      },
       body: JSON.stringify(sampleAiPayload(false)),
     });
     expect(blockedRes.status).toBe(429);
     expect(Number(blockedRes.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
     const data = (await blockedRes.json()) as { error?: string };
     expect(data.error).toContain('Too many');
+  });
+
+  it('masks internal error details on 5xx while preserving 400 malformed JSON errors', async () => {
+    const spyErr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const jsonPayloads: Array<{ status: number; body: unknown }> = [];
+    const mockRes = {
+      status(code: number) {
+        return {
+          json(body: unknown) {
+            jsonPayloads.push({ status: code, body });
+          },
+        };
+      },
+    } as unknown as Parameters<typeof jsonErrorMiddleware>[2];
+
+    jsonErrorMiddleware(
+      new Error('ECONNREFUSED 10.0.0.42 internal secret'),
+      {} as Parameters<typeof jsonErrorMiddleware>[1],
+      mockRes,
+      vi.fn()
+    );
+    expect(jsonPayloads[0]).toEqual({ status: 500, body: { error: 'Internal server error.' } });
+    spyErr.mockRestore();
+
+    const badJsonRes = await fetch(`${baseUrl}/api/ai-plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{not-valid-json',
+    });
+    expect(badJsonRes.status).toBe(400);
+  });
+
+  it('rejects unvetted AI action IDs locally before making any external LLM call', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const prevKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'test-key';
+    try {
+      const payload = {
+        ...sampleAiPayload(true),
+        selectedActionIds: ['invented_action_id' as never],
+      } as unknown as Parameters<typeof generatePersonalizedExplanations>[0];
+      const out = await generatePersonalizedExplanations(payload);
+      expect(out.mode).toBe('rule_based_fallback');
+      expect(out.fallbackReason).toContain('No vetted action IDs');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevKey;
+      vi.unstubAllGlobals();
+    }
   });
 });

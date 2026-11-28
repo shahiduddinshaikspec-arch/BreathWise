@@ -54,7 +54,9 @@ loadLocalEnv();
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1);
+if (process.env.VERCEL || process.env.TRUST_PROXY === '1') {
+  app.set('trust proxy', 1);
+}
 app.use(express.json({ limit: '256kb' }));
 app.use(applySecurityHeaders);
 
