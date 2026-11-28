@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AiPersonalizationResult,
   AirQualityBundle,
@@ -79,10 +79,8 @@ export function useHouseholdRoutine(
     };
   });
 
-  const [suggestedActivities, setSuggestedActivities] = useState<RoutineActivity[]>(() =>
-    profile.activities.map((a) => ({ ...a }))
-  );
-  const [userEditedSuggested, setUserEditedSuggested] = useState<boolean>(false);
+  // Null means follow automatic cleaner-window suggestions; non-null tracks manual user edits/resets
+  const [suggestedOverride, setSuggestedOverride] = useState<RoutineActivity[] | null>(null);
   const [routineNotice, setRoutineNotice] = useState<string | null>(null);
   const [dismissedIds, setDismissedIds] = useState<Set<VettedActionId>>(() => new Set());
   const [aiConsent, setAiConsent] = useState<boolean>(() => loadAiConsent());
@@ -93,11 +91,21 @@ export function useHouseholdRoutine(
     document.documentElement.lang = language;
   }, [language]);
 
-  useEffect(() => {
-    if (!userEditedSuggested && bundle) {
-      setSuggestedActivities(buildSuggestedRoutine(profile.activities, bundle, profile));
+  const suggestedActivities = useMemo(() => {
+    if (suggestedOverride !== null) {
+      return localizeDefaultActivities(suggestedOverride, language);
     }
-  }, [bundle, profile, userEditedSuggested]);
+    const base = bundle
+      ? buildSuggestedRoutine(profile.activities, bundle, profile)
+      : profile.activities.map((a) => ({ ...a }));
+    return localizeDefaultActivities(base, language);
+  }, [suggestedOverride, bundle, profile, language]);
+
+  const setUserEditedSuggested = useCallback((edited: boolean) => {
+    if (!edited) {
+      setSuggestedOverride(null);
+    }
+  }, []);
 
   const tradeoffs = useMemo(
     () => computeTwinTradeoffs(bundle, profile.activities, suggestedActivities),
@@ -117,7 +125,6 @@ export function useHouseholdRoutine(
       ...prev,
       activities: localizeDefaultActivities(prev.activities, next),
     }));
-    setSuggestedActivities((prev) => localizeDefaultActivities(prev, next));
   };
 
   const updateProfile = (next: HouseholdProfile) => {
@@ -137,7 +144,7 @@ export function useHouseholdRoutine(
     };
     setProfile(next);
     saveHouseholdProfile(next);
-    setUserEditedSuggested(false);
+    setSuggestedOverride(null);
     setRoutineNotice(t.routine.skippedNotice);
   };
 
@@ -148,8 +155,7 @@ export function useHouseholdRoutine(
       activities: localizeDefaultActivities(cleared.activities, language),
     };
     setProfile(localized);
-    setSuggestedActivities(localized.activities.map((a) => ({ ...a })));
-    setUserEditedSuggested(false);
+    setSuggestedOverride(null);
     setAiConsent(false);
     setAiResult(DEFAULT_AI_RESULT);
     setDismissedIds(new Set());
@@ -162,32 +168,28 @@ export function useHouseholdRoutine(
   };
 
   const updateSuggestedActivity = (id: string, patch: Partial<RoutineActivity>) => {
-    setUserEditedSuggested(true);
-    setSuggestedActivities((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, ...patch } : a))
-    );
+    const current = suggestedActivities;
+    setSuggestedOverride(current.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   };
 
   const addActivity = (activity: RoutineActivity) => {
     const nextActs = [...profile.activities, activity];
     updateProfile({ ...profile, configured: true, skipped: false, activities: nextActs });
-    setSuggestedActivities((prev) => [...prev, { ...activity }]);
+    setSuggestedOverride((prev) => (prev ? [...prev, { ...activity }] : null));
   };
 
   const removeActivity = (id: string) => {
     const nextActs = profile.activities.filter((a) => a.id !== id);
     updateProfile({ ...profile, configured: true, skipped: false, activities: nextActs });
-    setSuggestedActivities((prev) => prev.filter((a) => a.id !== id));
+    setSuggestedOverride((prev) => (prev ? prev.filter((a) => a.id !== id) : null));
   };
 
   const autoSuggest = () => {
-    setUserEditedSuggested(true);
-    setSuggestedActivities(buildSuggestedRoutine(profile.activities, bundle, profile));
+    setSuggestedOverride(buildSuggestedRoutine(profile.activities, bundle, profile));
   };
 
   const resetToUsual = () => {
-    setUserEditedSuggested(true);
-    setSuggestedActivities(profile.activities.map((a) => ({ ...a })));
+    setSuggestedOverride(profile.activities.map((a) => ({ ...a })));
   };
 
   const toggleAiConsent = (next: boolean) => {

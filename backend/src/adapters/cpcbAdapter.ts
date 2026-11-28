@@ -6,6 +6,7 @@ import {
   computeCpcbSubIndex,
   getCpcbCategoryKey,
 } from '../data/cpcbBreakpoints.js';
+import { haversineKm } from '../utils/geo.js';
 
 interface RawCpcbRecord {
   country?: string;
@@ -42,16 +43,6 @@ function toFiniteNumber(v: unknown): number | null {
   if (v === null || v === undefined || v === '' || v === 'NA') return null;
   const n = typeof v === 'number' ? v : Number(v);
   return Number.isFinite(n) && n >= 0 ? n : null;
-}
-
-function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 function buildUnavailableCpcb(
@@ -111,7 +102,7 @@ function selectBestStation(
     const sLon = toFiniteNumber(recs[0]?.longitude);
     const distPenalty =
       sLat !== null && sLon !== null
-        ? Math.min(50, haversineDistance(targetLat, targetLon, sLat, sLon)) * 0.05
+        ? Math.min(50, haversineKm(targetLat, targetLon, sLat, sLon)) * 0.05
         : 0;
     const criteriaBonus = validCount >= 3 && hasPm ? 100 : 0;
     const score = criteriaBonus + validCount - distPenalty;

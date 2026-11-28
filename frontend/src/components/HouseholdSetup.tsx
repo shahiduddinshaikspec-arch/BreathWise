@@ -17,6 +17,18 @@ interface HouseholdSetupProps {
 
 const MODES: TravelMode[] = ['walk', 'cycle', 'transit', 'two_wheeler', 'car_auto'];
 
+type EquipmentField = keyof HouseholdProfile['equipment'];
+
+const EQUIPMENT_LABELS: Array<{ key: EquipmentField; getLabel: (t: TranslationDict) => string }> = [
+  { key: 'hasAirPurifier', getLabel: (t) => t.routine.hasPurifier },
+  { key: 'hasAirConditioner', getLabel: (t) => t.routine.hasAc },
+  { key: 'lowCostOnly', getLabel: (t) => t.routine.lowCostOnly },
+];
+
+/**
+ * Configures device-only travel flexibility, indoor filter/AC context, and household sensitivity
+ * so the recommendation engine only suggests practical options.
+ */
 export const HouseholdSetup: React.FC<HouseholdSetupProps> = ({
   t,
   profile,
@@ -36,6 +48,18 @@ export const HouseholdSetup: React.FC<HouseholdSetupProps> = ({
       configured: true,
       skipped: false,
       availableTravelModes: next.length > 0 ? next : [mode],
+    });
+  };
+
+  const updateEquipment = (field: EquipmentField, checked: boolean) => {
+    onChangeProfile({
+      ...profile,
+      configured: true,
+      skipped: false,
+      equipment: {
+        ...profile.equipment,
+        [field]: checked,
+      },
     });
   };
 
@@ -115,62 +139,19 @@ export const HouseholdSetup: React.FC<HouseholdSetupProps> = ({
           <SpotlightCard variant="lavender" reduceMotion={reduceMotion}>
             <h3 className="bw-card-title">{t.routine.equipmentHeading}</h3>
             <div style={{ display: 'grid', gap: 8, marginTop: 8, fontSize: '0.9rem', fontWeight: 600 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={profile.equipment.hasAirPurifier}
-                  onChange={(e) =>
-                    onChangeProfile({
-                      ...profile,
-                      configured: true,
-                      skipped: false,
-                      equipment: {
-                        ...profile.equipment,
-                        hasAirPurifier: e.target.checked,
-                      },
-                    })
-                  }
-                />
-                <span>{t.routine.hasPurifier}</span>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={profile.equipment.hasAirConditioner}
-                  onChange={(e) =>
-                    onChangeProfile({
-                      ...profile,
-                      configured: true,
-                      skipped: false,
-                      equipment: {
-                        ...profile.equipment,
-                        hasAirConditioner: e.target.checked,
-                      },
-                    })
-                  }
-                />
-                <span>{t.routine.hasAc}</span>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={profile.equipment.lowCostOnly}
-                  onChange={(e) =>
-                    onChangeProfile({
-                      ...profile,
-                      configured: true,
-                      skipped: false,
-                      equipment: {
-                        ...profile.equipment,
-                        lowCostOnly: e.target.checked,
-                      },
-                    })
-                  }
-                />
-                <span>{t.routine.lowCostOnly}</span>
-              </label>
+              {EQUIPMENT_LABELS.map(({ key, getLabel }) => (
+                <label
+                  key={key}
+                  style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={profile.equipment[key]}
+                    onChange={(e) => updateEquipment(key, e.target.checked)}
+                  />
+                  <span>{getLabel(t)}</span>
+                </label>
+              ))}
 
               <label
                 style={{

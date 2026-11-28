@@ -5,13 +5,14 @@ import { loadSavedCity, saveCity } from '../services/storage';
 
 /**
  * Manages active Indian city selection, offline/online status, browser geolocation,
- * and air quality fetching without silent cross-city cache mismatches.
+ * and race-safe air quality fetching without silent cross-city cache mismatches.
  */
 export function useAirQualitySession() {
   const [isOffline, setIsOffline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
   const [selectedCity, setSelectedCity] = useState<CityLocation>(() => loadSavedCity());
+  const [refreshTick, setRefreshTick] = useState<number>(0);
   const [bundle, setBundle] = useState<AirQualityBundle | null>(null);
   const [loadingAir, setLoadingAir] = useState<boolean>(true);
   const [airError, setAirError] = useState<string | null>(null);
@@ -33,26 +34,34 @@ export function useAirQualitySession() {
     };
   }, []);
 
-  const loadCityAir = useCallback(async (city: CityLocation) => {
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAirQuality(selectedCity).then((result) => {
+      if (cancelled) return;
+      setBundle(result.bundle);
+      setCachedAlternateCity(result.cachedAlternateCity);
+      setAirError(result.errorMessage ?? null);
+      setLoadingAir(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCity, refreshTick]);
+
+  const loadCityAir = useCallback((city: CityLocation) => {
+    setSelectedCity(city);
     setLoadingAir(true);
     setAirError(null);
     setCachedAlternateCity(undefined);
-    const result = await fetchAirQuality(city);
-    setBundle(result.bundle);
-    setCachedAlternateCity(result.cachedAlternateCity);
-    if (result.errorMessage) {
-      setAirError(result.errorMessage);
-    }
-    setLoadingAir(false);
+    setRefreshTick((tick) => tick + 1);
   }, []);
-
-  useEffect(() => {
-    void loadCityAir(selectedCity);
-  }, [selectedCity, loadCityAir]);
 
   const selectCity = useCallback((city: CityLocation) => {
     setSelectedCity(city);
     saveCity(city);
+    setLoadingAir(true);
+    setAirError(null);
+    setCachedAlternateCity(undefined);
     setLocationError(null);
     setLocationNotice(null);
   }, []);

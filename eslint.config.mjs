@@ -14,7 +14,7 @@ export default tseslint.config(
       'react-hooks': reactHooks,
     },
     rules: {
-      'react-hooks/rules-of-hooks': 'error',
+      ...reactHooks.configs.flat.recommended.rules,
       'react-hooks/exhaustive-deps': 'error',
     },
   },
@@ -24,6 +24,7 @@ export default tseslint.config(
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
+      '@typescript-eslint/no-explicit-any': 'error',
       'no-console': ['warn', { allow: ['info', 'warn', 'error'] }],
       'no-var': 'error',
       'object-shorthand': 'error',

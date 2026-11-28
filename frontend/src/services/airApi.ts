@@ -11,6 +11,7 @@ import { PRESET_INDIAN_CITIES } from '../data/cpcbReference';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const LAST_BUNDLE_KEY = 'breathewise_last_air_bundle_v1';
+const EARTH_RADIUS_KM = 6371;
 
 export interface CitySearchResult {
   results: CityLocation[];
@@ -31,15 +32,41 @@ export interface FetchAirResult {
   errorMessage?: string;
 }
 
+function buildAiFallbackResult(fallbackReason: string): AiPersonalizationResult {
+  return {
+    mode: 'rule_based_fallback',
+    providerLabel: 'Rule-based engine',
+    summaryNote: '',
+    cardNotes: {},
+    fallbackReason,
+  };
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init?: RequestInit,
+  timeoutMs = 12000
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371;
   const dLat = toRad(lat2 - lat1);
   const dLon = toRad(lon2 - lon1);
   const a =
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_KM * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 function findNearestPreset(lat: number, lon: number): { city: CityLocation; distKm: number } {
@@ -65,6 +92,7 @@ function findNearestPreset(lat: number, lon: number): { city: CityLocation; dist
   };
 }
 
+/** Loads the most recent saved air snapshot from localStorage and flags if older than 12h. */
 export function loadCachedAirBundle(): AirQualityBundle | null {
   try {
     const raw = localStorage.getItem(LAST_BUNDLE_KEY);
@@ -93,6 +121,7 @@ export function loadCachedAirBundle(): AirQualityBundle | null {
   }
 }
 
+/** Persists a non-unavailable air quality bundle for offline / degraded fallback. */
 export function saveCachedAirBundle(bundle: AirQualityBundle): void {
   try {
     localStorage.setItem(LAST_BUNDLE_KEY, JSON.stringify(bundle));
@@ -101,6 +130,37 @@ export function saveCachedAirBundle(bundle: AirQualityBundle): void {
   }
 }
 
+function resolveOfflineAirFallback(
+  location: CityLocation,
+  reason: string,
+  liveBundle: AirQualityBundle | null,
+  fromNetworkError: boolean
+): FetchAirResult {
+  const cached = loadCachedAirBundle();
+  if (cached && cached.location.name === location.name) {
+    return {
+      bundle: cached,
+      usedCache: true,
+      errorMessage: fromNetworkError
+        ? `Could not reach live feed (${reason}); showing last saved snapshot for ${location.name}.`
+        : `Live feed unavailable (${reason}); showing saved snapshot for ${location.name}.`,
+    };
+  }
+
+  return {
+    bundle: liveBundle,
+    usedCache: false,
+    cachedAlternateCity: cached ? cached.location : undefined,
+    errorMessage:
+      fromNetworkError && cached
+        ? `Could not reach live feed for ${location.name} (${reason}). No offline snapshot exists for ${location.name}, though a saved snapshot is available for ${cached.location.name}.`
+        : fromNetworkError
+          ? `Could not reach live air quality service (${reason}).`
+          : reason,
+  };
+}
+
+/** Searches Indian cities via backend geocode proxy with transparent built-in preset fallback. */
 export async function searchCities(query: string): Promise<CitySearchResult> {
   const q = query.trim().toLowerCase();
   const localPresetMatches = () => {
@@ -111,7 +171,11 @@ export async function searchCities(query: string): Promise<CitySearchResult> {
   };
 
   try {
-    const resp = await fetch(`${API_BASE}/api/geocode?q=${encodeURIComponent(query)}`);
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/geocode?q=${encodeURIComponent(query)}`,
+      undefined,
+      8000
+    );
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status}`);
     }
@@ -120,15 +184,8 @@ export async function searchCities(query: string): Promise<CitySearchResult> {
       isFallback?: boolean;
       fallbackReason?: string;
     };
-    if (Array.isArray(json.results) && json.results.length > 0) {
-      return {
-        results: json.results,
-        isFallback: Boolean(json.isFallback),
-        fallbackReason: json.fallbackReason,
-      };
-    }
     return {
-      results: [],
+      results: Array.isArray(json.results) ? json.results : [],
       isFallback: Boolean(json.isFallback),
       fallbackReason: json.fallbackReason,
     };
@@ -142,10 +199,13 @@ export async function searchCities(query: string): Promise<CitySearchResult> {
   }
 }
 
+/** Reverse-geocodes browser coordinates into an Indian city label with nearest-hub fallback. */
 export async function reverseLocate(lat: number, lon: number): Promise<ReverseLocateResult> {
   try {
-    const resp = await fetch(
-      `${API_BASE}/api/reverse-geocode?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/reverse-geocode?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`,
+      undefined,
+      8000
     );
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status}`);
@@ -174,6 +234,7 @@ export async function reverseLocate(lat: number, lon: number): Promise<ReverseLo
   }
 }
 
+/** Fetches dual-source CPCB + Open-Meteo air data without silent cross-city cache mismatching. */
 export async function fetchAirQuality(location: CityLocation): Promise<FetchAirResult> {
   try {
     const url =
@@ -181,7 +242,7 @@ export async function fetchAirQuality(location: CityLocation): Promise<FetchAirR
       `&lon=${encodeURIComponent(location.longitude)}` +
       `&name=${encodeURIComponent(location.name)}` +
       (location.admin1 ? `&admin1=${encodeURIComponent(location.admin1)}` : '');
-    const resp = await fetch(url);
+    const resp = await fetchWithTimeout(url, undefined, 14000);
     if (!resp.ok) {
       throw new Error(`Server returned HTTP ${resp.status}`);
     }
@@ -194,45 +255,14 @@ export async function fetchAirQuality(location: CityLocation): Promise<FetchAirR
     const upstreamReason =
       bundle.limitations.filter(Boolean).join(' ') ||
       'Both official CPCB and modeled forecast feeds returned no usable data.';
-
-    const cached = loadCachedAirBundle();
-    if (cached && cached.location.name === location.name) {
-      return {
-        bundle: cached,
-        usedCache: true,
-        errorMessage: `Live feed unavailable (${upstreamReason}); showing saved snapshot for ${location.name}.`,
-      };
-    }
-
-    return {
-      bundle,
-      usedCache: false,
-      cachedAlternateCity: cached ? cached.location : undefined,
-      errorMessage: upstreamReason,
-    };
+    return resolveOfflineAirFallback(location, upstreamReason, bundle, false);
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'Unable to reach air quality data service.';
-    const cached = loadCachedAirBundle();
-
-    if (cached && cached.location.name === location.name) {
-      return {
-        bundle: cached,
-        usedCache: true,
-        errorMessage: `Could not reach live feed (${detail}); showing last saved snapshot for ${location.name}.`,
-      };
-    }
-
-    return {
-      bundle: null,
-      usedCache: false,
-      cachedAlternateCity: cached ? cached.location : undefined,
-      errorMessage: cached
-        ? `Could not reach live feed for ${location.name} (${detail}). No offline snapshot exists for ${location.name}, though a saved snapshot is available for ${cached.location.name}.`
-        : `Could not reach live air quality service (${detail}).`,
-    };
+    return resolveOfflineAirFallback(location, detail, null, true);
   }
 }
 
+/** Requests opt-in Gemini/OpenAI explanations strictly bounded to already-selected action IDs. */
 export async function requestAiExplanations(params: {
   consentGiven: boolean;
   language: Language;
@@ -243,21 +273,19 @@ export async function requestAiExplanations(params: {
   selectedActionIds: VettedActionId[];
 }): Promise<AiPersonalizationResult> {
   if (!params.consentGiven) {
-    return {
-      mode: 'rule_based_fallback',
-      providerLabel: 'Rule-based engine',
-      summaryNote: '',
-      cardNotes: {},
-      fallbackReason: 'On-device privacy mode active.',
-    };
+    return buildAiFallbackResult('On-device privacy mode active.');
   }
 
   try {
-    const resp = await fetch(`${API_BASE}/api/ai-plan`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
+    const resp = await fetchWithTimeout(
+      `${API_BASE}/api/ai-plan`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      },
+      22000
+    );
     if (!resp.ok) {
       let detail = `HTTP ${resp.status}`;
       try {
@@ -266,23 +294,15 @@ export async function requestAiExplanations(params: {
       } catch {
         // Ignore non-JSON error body
       }
-      return {
-        mode: 'rule_based_fallback',
-        providerLabel: 'Rule-based engine',
-        summaryNote: '',
-        cardNotes: {},
-        fallbackReason: `AI endpoint error (${detail}) — safely using deterministic rules instead.`,
-      };
+      return buildAiFallbackResult(
+        `AI endpoint error (${detail}) — safely using deterministic rules instead.`
+      );
     }
     return (await resp.json()) as AiPersonalizationResult;
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'network error';
-    return {
-      mode: 'rule_based_fallback',
-      providerLabel: 'Rule-based engine',
-      summaryNote: '',
-      cardNotes: {},
-      fallbackReason: `AI explainer unreachable (${msg}) — safely using deterministic rules instead.`,
-    };
+    return buildAiFallbackResult(
+      `AI explainer unreachable (${msg}) — safely using deterministic rules instead.`
+    );
   }
 }

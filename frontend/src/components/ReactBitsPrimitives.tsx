@@ -102,15 +102,14 @@ export const CountUpNumber: React.FC<CountUpNumberProps> = ({
   suffix = '',
 }) => {
   const [display, setDisplay] = useState<number>(value);
-  const prevRef = useRef<number>(value);
+  const currentRef = useRef<number>(value);
 
   useEffect(() => {
     if (reduceMotion) {
-      setDisplay(value);
-      prevRef.current = value;
+      currentRef.current = value;
       return;
     }
-    const start = prevRef.current;
+    const start = currentRef.current;
     const end = value;
     if (start === end) return;
 
@@ -122,12 +121,11 @@ export const CountUpNumber: React.FC<CountUpNumberProps> = ({
       if (startTime === null) startTime = now;
       const progress = Math.max(0, Math.min(1, (now - startTime) / duration));
       const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(Math.round(start + (end - start) * eased));
+      const next = progress >= 1 ? end : Math.round(start + (end - start) * eased);
+      currentRef.current = next;
+      setDisplay(next);
       if (progress < 1) {
         rafId = requestAnimationFrame(tick);
-      } else {
-        setDisplay(end);
-        prevRef.current = end;
       }
     };
     rafId = requestAnimationFrame(tick);
@@ -137,7 +135,7 @@ export const CountUpNumber: React.FC<CountUpNumberProps> = ({
   return (
     <span>
       {prefix}
-      {display}
+      {reduceMotion ? value : display}
       {suffix}
     </span>
   );

@@ -4,6 +4,7 @@ import type {
   HourlyPollutantPoint,
 } from '../types/air.js';
 import { PRESET_INDIAN_CITIES } from '../data/indianCities.js';
+import { haversineKm } from '../utils/geo.js';
 
 function normalizeUnit(u: unknown): string {
   return typeof u === 'string' ? u.replace('μ', 'µ').trim() : '';
@@ -259,17 +260,6 @@ export async function searchIndianCitiesWithStatus(query: string): Promise<CityS
 export async function searchIndianCities(query: string): Promise<CityLocation[]> {
   const outcome = await searchIndianCitiesWithStatus(query);
   return outcome.results;
-}
-
-function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 export interface ReverseLocateOutcome {

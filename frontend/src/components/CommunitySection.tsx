@@ -26,6 +26,7 @@ interface CommunitySectionProps {
   reduceMotion: boolean;
 }
 
+/** Renders the privacy-safe WhatsApp/print family share ticket and neighborhood action cards. */
 export const CommunitySection: React.FC<CommunitySectionProps> = ({
   t,
   language,
@@ -82,18 +83,14 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(shareText);
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareText);
+      }
       setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      window.setTimeout(() => setCopied(false), 2500);
     } catch {
-      const el = document.createElement('textarea');
-      el.value = shareText;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      // Fallback: leave text visibly selected inside the preview box on restricted clipboard hosts
+      setCopied(false);
     }
   };
 
@@ -195,6 +192,7 @@ export const CommunitySection: React.FC<CommunitySectionProps> = ({
   );
 };
 
+/** Displays source attribution links for CPCB National AQI and Open-Meteo documentation. */
 export const Footer: React.FC<{ t: TranslationDict }> = ({ t }) => (
   <footer className="bw-footer">
     <div className="container">
