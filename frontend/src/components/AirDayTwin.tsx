@@ -252,7 +252,7 @@ export const AirDayTwin: React.FC<AirDayTwinProps> = ({
           </div>
 
           <div className="bw-twin-toolbar">
-            <div role="tablist" aria-label="Routine scenario" style={{ display: 'flex', gap: 8 }}>
+            <div role="tablist" aria-label="Routine scenario" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button
                 type="button"
                 role="tab"
@@ -675,8 +675,7 @@ export const AirDayTwin: React.FC<AirDayTwinProps> = ({
                     <select
                       aria-label={`Kind for ${act.label}`}
                       value={act.kind}
-                      className="bw-dark-select"
-                      style={{ width: 'auto', minWidth: 145 }}
+                      className="bw-dark-select bw-activity-kind-select"
                       onChange={(e) =>
                         handleEdit(act.id, { kind: e.target.value as ActivityKind })
                       }

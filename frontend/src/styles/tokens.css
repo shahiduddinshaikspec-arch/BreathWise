@@ -43,5 +43,11 @@
   --bw-radius-pill: 9999px;
 
   /* Layout */
-  --bw-container-max: 1120px;
+  --bw-container-max: 1140px;
+}
+
+@media (min-width: 1360px) {
+  :root {
+    --bw-container-max: 1240px;
+  }
 }

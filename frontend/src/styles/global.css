@@ -7,10 +7,14 @@
 html {
   scroll-behavior: smooth;
   font-size: 16px;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
+  max-width: 100%;
+  overflow-x: clip;
   font-family: var(--bw-font-sans);
   color: var(--bw-text-primary);
   background-color: var(--bw-paper);
@@ -78,12 +82,14 @@ textarea {
   width: 100%;
   max-width: var(--bw-container-max);
   margin: 0 auto;
-  padding: 0 16px;
+  padding-left: max(14px, env(safe-area-inset-left));
+  padding-right: max(14px, env(safe-area-inset-right));
 }
 
 @media (min-width: 768px) {
   .container {
-    padding: 0 24px;
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(24px, env(safe-area-inset-right));
   }
 }
 
@@ -149,7 +155,7 @@ textarea {
   gap: 6px;
 }
 
-@media (min-width: 920px) {
+@media (min-width: 980px) {
   .bw-nav {
     display: flex;
   }
@@ -214,7 +220,7 @@ textarea {
   display: none;
 }
 
-@media (min-width: 920px) {
+@media (min-width: 980px) {
   .bw-mobile-nav {
     display: none;
   }
@@ -240,6 +246,7 @@ textarea {
   color: var(--bw-text-on-dark);
   padding: 32px 0 38px;
   border-bottom: 3px solid var(--bw-ink);
+  overflow-x: clip;
 }
 
 .bw-hero-grid {
@@ -258,8 +265,10 @@ textarea {
 
 .bw-pill {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   padding: 4px 11px;
   border-radius: var(--bw-radius-pill);
   font-size: 0.76rem;
@@ -536,6 +545,7 @@ textarea {
   background: rgba(255, 255, 255, 0.65);
   border-top: 2px solid rgba(18, 19, 24, 0.12);
   border-bottom: 2px solid rgba(18, 19, 24, 0.12);
+  overflow-x: clip;
 }
 
 .bw-section-header {
@@ -580,9 +590,15 @@ textarea {
   gap: 16px;
 }
 
+@media (min-width: 660px) and (max-width: 959px) {
+  .bw-card-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (min-width: 960px) {
   .bw-card-grid-3 {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -692,7 +708,7 @@ textarea {
 
 .bw-forecast-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
   gap: 10px;
   margin-bottom: 10px;
 }
@@ -1005,7 +1021,7 @@ textarea {
 
 .bw-tradeoffs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1101,8 +1117,8 @@ textarea {
 }
 
 .bw-time-input {
-  flex: 1 1 112px;
-  min-width: 112px;
+  flex: 1 1 108px;
+  min-width: 0;
   padding: 6px 8px;
   border-radius: 8px;
   border: 2px solid rgba(255, 255, 255, 0.22);
@@ -1110,6 +1126,11 @@ textarea {
   color: #ffffff;
   color-scheme: dark;
   font-weight: 700;
+}
+
+.bw-activity-kind-select {
+  width: auto;
+  min-width: 145px;
 }
 
 /* Household Quick Strip */
@@ -1539,7 +1560,13 @@ textarea {
   margin-left: 5px;
 }
 
-@media (max-width: 920px) {
+@media (max-width: 959px) {
+  .bw-vibe-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 659px) {
   .bw-vibe-grid {
     grid-template-columns: 1fr;
   }
@@ -1551,6 +1578,7 @@ textarea {
   color: var(--bw-text-muted-dark);
   padding: 24px 0;
   border-top: 3px solid var(--bw-ink);
+  overflow-x: clip;
 }
 
 .bw-footer a {
@@ -1607,6 +1635,146 @@ textarea {
   background: #dcfce7 !important;
   color: #14532d !important;
   border-color: #16a34a !important;
+}
+
+/* Cross-Device Responsive Refinement (320px Small Phones to Laptops/Tablets) */
+@media (max-width: 600px) {
+  .bw-hero {
+    padding: 22px 0 26px;
+  }
+
+  .bw-hero-title {
+    font-size: clamp(1.65rem, 7vw, 2.05rem);
+  }
+
+  .bw-hero-vibe-strip {
+    flex-wrap: wrap;
+    font-size: 0.81rem;
+    padding: 7px 11px;
+  }
+
+  .bw-section,
+  .bw-section-subtle {
+    padding: 22px 0;
+  }
+
+  .bw-pastel-card {
+    padding: 14px !important;
+    box-shadow: 3.5px 3.5px 0 var(--bw-ink) !important;
+  }
+
+  .bw-dark-panel,
+  .bw-dark-panel-glow {
+    border-radius: 18px;
+    box-shadow: 4px 4px 0 var(--bw-ink) !important;
+  }
+
+  .bw-dark-panel,
+  .bw-dark-panel-inner {
+    padding: 14px;
+  }
+
+  .bw-timeline-box,
+  .bw-tradeoffs-box {
+    padding: 10px;
+  }
+
+  .bw-chart-bars {
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    gap: 2px;
+    height: 88px;
+  }
+
+  .bw-diorama-top {
+    padding: 8px 9px;
+    gap: 5px;
+  }
+
+  .bw-diorama-foot {
+    padding: 6px 9px;
+    font-size: 0.72rem;
+  }
+
+  .bw-diorama-quick-pills {
+    margin-left: 0;
+  }
+
+  .bw-cta-btn,
+  .bw-btn-dark-ghost,
+  .bw-btn-secondary {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+    padding: 9px 13px;
+  }
+
+  .bw-input,
+  .bw-activity-name,
+  .bw-dark-input,
+  .bw-dark-select {
+    font-size: max(0.95rem, 16px);
+  }
+
+  .bw-activity-kind-select {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .bw-ticket-preview {
+    font-size: 0.78rem;
+    padding: 10px 12px;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 440px) {
+  .bw-header-inner {
+    min-height: 52px;
+    gap: 6px;
+  }
+
+  .bw-brand-logo {
+    height: 26px;
+  }
+
+  .bw-header-controls {
+    gap: 5px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .bw-header .bw-chip-btn {
+    padding: 5px 8px;
+    font-size: 0.73rem;
+    gap: 4px;
+  }
+
+  .bw-location-card {
+    padding: 14px;
+    box-shadow: 4px 4px 0 #ff7daf;
+  }
+
+  .bw-location-top {
+    flex-wrap: wrap;
+  }
+
+  .bw-search-form {
+    flex-direction: column;
+  }
+
+  .bw-cpcb-scale-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .bw-vibe-card {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .bw-action-hero-row {
+    gap: 10px;
+  }
 }
 
 /* Printable Fridge Sheet (@media print) */
