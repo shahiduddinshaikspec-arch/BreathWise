@@ -246,13 +246,19 @@ export async function fetchCpcbReading(
 
   const url =
     `https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69` +
-    `?api-key=${encodeURIComponent(apiKey.trim())}&format=json&limit=500` +
+    `?api-key=${encodeURIComponent(apiKey.trim())}&format=json&limit=200` +
     `&filters[city]=${encodeURIComponent(city)}`;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
+  const timer = setTimeout(() => controller.abort(), 11000);
   try {
-    const resp = await fetch(url, { signal: controller.signal });
+    const resp = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'BreatheWise/1.0 (+https://breathwise-six.vercel.app)',
+      },
+    });
     if (!resp.ok) {
       console.warn(`[CPCB] data.gov.in HTTP ${resp.status} for ${city}`);
       return buildUnavailableCpcb(
@@ -264,11 +270,21 @@ export async function fetchCpcbReading(
     return parseCpcbRecords(json.records ?? [], city, latitude, longitude);
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === 'AbortError';
-    console.warn(`[CPCB] Fetch failed for ${city}:`, err instanceof Error ? err.message : err);
+    const cause =
+      typeof err === 'object' && err !== null && 'cause' in err
+        ? String((err as { cause?: { code?: string; message?: string } }).cause?.code ??
+            (err as { cause?: { message?: string } }).cause?.message ??
+            '')
+        : '';
+    console.warn(
+      `[CPCB] Fetch failed for ${city}:`,
+      err instanceof Error ? err.message : err,
+      cause ? `(${cause})` : ''
+    );
     return buildUnavailableCpcb(
       city,
       isTimeout
-        ? 'Official CPCB station feed timed out after 7s; showing Open-Meteo modeled forecast instead.'
+        ? 'Official CPCB station feed timed out after 11s; showing Open-Meteo modeled forecast instead.'
         : 'Official CPCB station feed could not be reached right now; showing Open-Meteo modeled forecast instead.'
     );
   } finally {

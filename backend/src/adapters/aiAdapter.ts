@@ -83,7 +83,7 @@ export async function generatePersonalizedExplanations(
   const userPrompt = `Context JSON:\n${JSON.stringify(sanitizedSummary)}`;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), 20000);
 
   try {
     if (geminiKey) {
@@ -92,6 +92,33 @@ export async function generatePersonalizedExplanations(
         model
       )}:generateContent?key=${encodeURIComponent(geminiKey)}`;
 
+      const isThinkingCapable = /gemini-(2\.5|3\.)/i.test(model);
+      const generationConfig: Record<string, unknown> = {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            summaryNote: { type: 'STRING' },
+            recommendations: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  actionId: { type: 'STRING' },
+                  personalizedExplanation: { type: 'STRING' },
+                },
+                required: ['actionId', 'personalizedExplanation'],
+              },
+            },
+          },
+          required: ['summaryNote', 'recommendations'],
+        },
+      };
+      if (isThinkingCapable) {
+        generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      }
+
       const resp = await fetch(url, {
         method: 'POST',
         signal: controller.signal,
@@ -99,28 +126,7 @@ export async function generatePersonalizedExplanations(
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: {
-            temperature: 0.2,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'OBJECT',
-              properties: {
-                summaryNote: { type: 'STRING' },
-                recommendations: {
-                  type: 'ARRAY',
-                  items: {
-                    type: 'OBJECT',
-                    properties: {
-                      actionId: { type: 'STRING' },
-                      personalizedExplanation: { type: 'STRING' },
-                    },
-                    required: ['actionId', 'personalizedExplanation'],
-                  },
-                },
-              },
-              required: ['summaryNote', 'recommendations'],
-            },
-          },
+          generationConfig,
         }),
       });
 
@@ -189,7 +195,7 @@ export async function generatePersonalizedExplanations(
       summaryNote: '',
       cardNotes: {},
       fallbackReason: isTimeout
-        ? 'AI explainer timed out after 15s; switched gracefully to verified rule engine.'
+        ? 'AI explainer timed out after 20s; switched gracefully to verified rule engine.'
         : `AI request failed (${err instanceof Error ? err.message : 'network error'}); verified rule engine kept active.`,
     };
   } finally {
